@@ -7,7 +7,7 @@ import sys
 import json
 import socket
 from pathlib import Path
-from typing import Optional, Dict, Any, Union
+from typing import Optional, Dict, Any, Union, List
 from .errors import PoleConnectionError
 
 
@@ -105,6 +105,72 @@ class PoleClient:
         except (socket.error, OSError) as e:
             self._sock = None
             raise PoleConnectionError(f"Error transmitting command to Pole: {e}") from e
+
+    @staticmethod
+    def _resolve_plugin_id(plugin_id: Optional[str] = None) -> str:
+        if plugin_id and plugin_id.strip():
+            return plugin_id.strip()
+        env_id = os.environ.get("POLE_PLUGIN_ID", "").strip()
+        return env_id if env_id else "plugin"
+
+    def register_keybinding(
+        self,
+        binding_id: str,
+        shortcut: str,
+        *,
+        title: Optional[str] = None,
+        plugin_id: Optional[str] = None,
+        snippet: Optional[str] = None,
+        python_snippet: Optional[str] = None,
+        console_exec: Optional[str] = None,
+        ide_command: Optional[str] = None,
+        emit_event: bool = True,
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {
+            "cmd": "register_keybinding",
+            "plugin_id": self._resolve_plugin_id(plugin_id),
+            "id": binding_id,
+            "shortcut": shortcut,
+            "emit_event": bool(emit_event),
+        }
+        if title is not None:
+            payload["title"] = title
+        if snippet is not None:
+            payload["snippet"] = snippet
+        if python_snippet is not None:
+            payload["python_snippet"] = python_snippet
+        if console_exec is not None:
+            payload["console_exec"] = console_exec
+        if ide_command is not None:
+            payload["ide_command"] = ide_command
+        return self.send_command(payload)
+
+    def unregister_keybinding(self, binding_id: str, plugin_id: Optional[str] = None) -> Dict[str, Any]:
+        return self.send_command({
+            "cmd": "unregister_keybinding",
+            "plugin_id": self._resolve_plugin_id(plugin_id),
+            "id": binding_id,
+        })
+
+    def clear_keybindings(self, plugin_id: Optional[str] = None) -> Dict[str, Any]:
+        return self.send_command({
+            "cmd": "clear_plugin_keybindings",
+            "plugin_id": self._resolve_plugin_id(plugin_id),
+        })
+
+    def list_keybindings(self, plugin_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        payload: Dict[str, Any] = {"cmd": "list_keybindings"}
+        if plugin_id and plugin_id.strip():
+            payload["plugin_id"] = plugin_id.strip()
+        resp = self.send_command(payload)
+        return list(resp.get("keybindings", []))
+
+    def poll_keybinding_events(self, plugin_id: Optional[str] = None) -> List[Dict[str, Any]]:
+        resp = self.send_command({
+            "cmd": "poll_keybinding_events",
+            "plugin_id": self._resolve_plugin_id(plugin_id),
+        })
+        return list(resp.get("events", []))
 
     def close(self):
         # Closes active socket connection

@@ -19,6 +19,14 @@ if py.found()
     pypole_sources,
     subdir: 'pole',
   )
+
+  test(
+    'Python module unit tests',
+    py,
+    args: ['-m', 'unittest', 'discover', '-s', meson.current_source_dir() / 'tests'],
+    env: ['PYTHONPATH=' + meson.current_source_dir()],
+    timeout: 30,
+  )
 endif
 
 # 2. Also install into Pole private data directory for embedded runtime execution

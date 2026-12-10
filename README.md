@@ -187,6 +187,35 @@ robot.right(5)  # Executes silently in Pole without printing to IDE console
 
 ---
 
+## Plugin Keybindings API (`PoleClient`)
+
+Plugins can create, list, remove, and react to custom keyboard shortcuts registered in Pole IDE:
+
+```python
+import time
+from pypole import PoleClient
+
+client = PoleClient.default()
+client.register_keybinding(
+    "insert_square",
+    "Ctrl+Shift+Q",
+    title="Insert Square",
+    plugin_id="my-plugin",
+    snippet="нц 4 раз\n  вперед 50\n  вправо 90\nкц\n",
+    python_snippet="for _ in range(4):\n    forward(50)\n    right(90)\n",
+    emit_event=True,
+)
+
+# Poll for keybinding trigger events
+events = client.poll_keybinding_events(plugin_id="my-plugin")
+for ev in events:
+    print("Triggered:", ev["id"], ev["shortcut"])
+```
+
+Available methods on `PoleClient`: `register_keybinding(...)`, `unregister_keybinding(...)`, `clear_keybindings(...)`, `list_keybindings(...)`, and `poll_keybinding_events(...)`.
+
+---
+
 ## Exception Handling
 
 ```python

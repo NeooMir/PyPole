@@ -1,7 +1,8 @@
 """Unit tests for the PyPole Python API library."""
 
 import unittest
-from pypole import Robot, Turtle, RobotState, TurtleState, PoleConnectionError, RobotCrashError
+from unittest.mock import patch
+from pypole import PoleClient, Robot, Turtle, RobotState, TurtleState, PoleConnectionError, RobotCrashError
 import pole  # compatibility alias test
 
 
@@ -112,6 +113,48 @@ class TestPyPoleApi(unittest.TestCase):
 
         turtle.поднять_хвост()
         self.assertEqual(client.history[-1], {"cmd": "turtle_pen_up"})
+
+    def test_plugin_keybindings_client(self):
+        sent = []
+
+        def fake_send(payload):
+            sent.append(payload)
+            cmd = payload.get("cmd")
+            if cmd == "list_keybindings":
+                return {"status": "ok", "keybindings": [{"plugin_id": "demo", "spec": {"id": "k1"}}]}
+            if cmd == "poll_keybinding_events":
+                return {"status": "ok", "events": [{"plugin_id": "demo", "id": "k1", "shortcut": "Ctrl + Shift + P"}]}
+            return {"status": "ok"}
+
+        client = PoleClient(socket_path="/tmp/nonexistent.sock")
+        with patch.object(client, "send_command", side_effect=fake_send):
+            client.register_keybinding(
+                "k1",
+                "Ctrl+Shift+P",
+                title="Demo Snippet",
+                plugin_id="demo",
+                snippet="вывод 42\n",
+                python_snippet="print(42)\n",
+            )
+            self.assertEqual(sent[-1], {
+                "cmd": "register_keybinding",
+                "plugin_id": "demo",
+                "id": "k1",
+                "shortcut": "Ctrl+Shift+P",
+                "emit_event": True,
+                "title": "Demo Snippet",
+                "snippet": "вывод 42\n",
+                "python_snippet": "print(42)\n",
+            })
+
+            kbs = client.list_keybindings(plugin_id="demo")
+            self.assertEqual(len(kbs), 1)
+            events = client.poll_keybinding_events(plugin_id="demo")
+            self.assertEqual(events[0]["id"], "k1")
+            client.unregister_keybinding("k1", plugin_id="demo")
+            self.assertEqual(sent[-1]["cmd"], "unregister_keybinding")
+            client.clear_keybindings(plugin_id="demo")
+            self.assertEqual(sent[-1]["cmd"], "clear_plugin_keybindings")
 
 
 if __name__ == "__main__":
